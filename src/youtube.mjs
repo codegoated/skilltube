@@ -45,20 +45,44 @@ async function key(id, signal) {
   return apiKey;
 }
 
-/** Best caption track: the author's own captions in the spoken language, else automatic ones. */
-export function pickTrack(tracks, renderer, wanted) {
+const ALIAS = { iw: 'he', in: 'id', ji: 'yi', jw: 'jv', tl: 'fil', no: 'nb' };
+const base = (c) => { const b = String(c || '').toLowerCase().split('-')[0]; return ALIAS[b] || b; };
+
+/**
+ * The language the video was recorded in. YouTube dubs many videos automatically and lists the captions of every dub,
+ * in alphabetical order, next to the real ones. The original audio is the one named "original", with an id ending in ".4".
+ */
+export function originalLang(player) {
+  const s = player?.streamingData, audio = [...(s?.adaptiveFormats || []), ...(s?.formats || [])].map((f) => f.audioTrack && { ...f.audioTrack, dub: f.isAutoDubbed || f.audioTrack.isAutoDubbed }).filter(Boolean);
+  const ids = (player?.captions?.playerCaptionsTracklistRenderer?.audioTracks || []).map((a) => a.audioTrackId || '');
+  const real = audio.find((a) => /\.4$/.test(a.id)) || audio.find((a) => !a.dub && /\boriginal\b/i.test(a.displayName));
+  return base((real?.id || ids.find((id) => /\.4$/.test(id)) || '').split('.')[0]) || null;
+}
+
+/** Marks the captions made from a dubbed voice instead of from what the author said. */
+export function markDubs(tracks, original) {
+  const auto = tracks.filter((t) => t.kind === 'asr'), synced = (t) => /[?&]variant=timing-optimized\b/.test(t.url || '');
+  const hint = auto.length > 1 && !auto.every(synced); // without a known original, dubs still carry this variant
+  for (const t of auto) t.dub = original ? base(t.lang) !== original : hint && synced(t);
+  return tracks;
+}
+
+/** Best caption track: the author's own captions in the spoken language, else automatic ones. Dubs are the last resort. */
+export function pickTrack(tracks, renderer, wanted, original) {
   if (!tracks.length) return null;
-  const base = (c) => String(c || '').split('-')[0];
   const manualFirst = (list) => list.find((t) => t.kind !== 'asr') || list[0];
   if (wanted) {
-    const hit = tracks.find((t) => t.id === wanted) || manualFirst(tracks.filter((t) => t.lang === wanted));
+    const [lang, kind] = String(wanted).split(':');
+    const hit = tracks.find((t) => t.id === wanted) || tracks.find((t) => t.lang === lang && t.kind === kind) || manualFirst(tracks.filter((t) => t.lang === wanted));
     if (hit) return hit;
   }
-  const spoken = tracks.find((t) => t.kind === 'asr');
-  if (spoken) return manualFirst(tracks.filter((t) => base(t.lang) === base(spoken.lang)));
-  const audio = renderer?.audioTracks?.[renderer.defaultAudioTrackIndex ?? 0];
-  if (audio?.defaultCaptionTrackIndex != null && tracks[audio.defaultCaptionTrackIndex]) return tracks[audio.defaultCaptionTrackIndex];
-  return tracks.find((t) => base(t.lang) === 'en') || tracks.find((t) => base(t.lang) === 'es') || tracks[0];
+  const real = tracks.filter((t) => !t.dub), spoken = original || base(real.find((t) => t.kind === 'asr')?.lang);
+  const own = spoken && manualFirst(real.filter((t) => base(t.lang) === spoken));
+  if (own) return own;
+  const audio = renderer?.audioTracks?.[renderer.defaultAudioTrackIndex ?? 0], preset = tracks[audio?.defaultCaptionTrackIndex ?? -1];
+  if (preset && !preset.dub) return preset;
+  const rest = real.length ? real : tracks;
+  return rest.find((t) => base(t.lang) === 'en') || rest.find((t) => base(t.lang) === 'es') || rest[0];
 }
 
 export function parseChapters(description) {
@@ -85,15 +109,16 @@ export async function videoInfo(id, { wanted, signal } = {}) {
     last = j;
     if (j.playabilityStatus?.status !== 'OK' || !j.videoDetails) continue;
     const d = j.videoDetails, r = j.captions?.playerCaptionsTracklistRenderer;
-    const tracks = (r?.captionTracks || []).map((t, i) => ({
+    const original = originalLang(j), tracks = (r?.captionTracks || []).map((t, i) => ({
       id: `${t.languageCode}:${t.kind || 'manual'}:${i}`, lang: t.languageCode, kind: t.kind || 'manual',
       label: t.name?.simpleText || t.name?.runs?.map((x) => x.text).join('') || t.languageCode, url: t.baseUrl,
     }));
+    markDubs(tracks, original);
     return {
       kind: 'youtube', id, url: `https://www.youtube.com/watch?v=${id}`, title: d.title, channel: d.author,
       duration: Number(d.lengthSeconds) || 0, live: !!d.isLive, description: d.shortDescription || '',
       thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, chapters: parseChapters(d.shortDescription),
-      tracks, track: pickTrack(tracks, r, wanted),
+      tracks, original, track: pickTrack(tracks, r, wanted, original),
     };
   }
   const st = last?.playabilityStatus;

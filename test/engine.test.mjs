@@ -11,7 +11,7 @@ import { Store } from '../src/store.mjs';
 import { matcher, paragraphs, parseText } from '../src/transcript.mjs';
 import { rewire, route, wire } from '../src/graph.mjs';
 import { slugify } from '../src/util.mjs';
-import { parseUrl, pickTrack } from '../src/youtube.mjs';
+import { markDubs, originalLang, parseUrl, pickTrack } from '../src/youtube.mjs';
 import { COMBINED, WORKFLOW } from '../src/workflow.mjs';
 import { compare } from '../src/updater.mjs';
 import { playlistId } from '../src/youtube.mjs';
@@ -33,6 +33,21 @@ test('links', () => {
 test('captions follow the spoken language', () => {
   const t = [{ id: 'a', lang: 'ar', kind: 'manual' }, { id: 'e', lang: 'en', kind: 'manual' }, { id: 'x', lang: 'en', kind: 'asr' }];
   assert.equal(pickTrack(t).id, 'e'); assert.equal(pickTrack(t, null, 'a').id, 'a');
+});
+test('dubbed videos are read in the language the author speaks', () => {
+  const asr = (lang, v) => ({ id: `${lang}:asr`, lang, kind: 'asr', url: `https://www.youtube.com/api/timedtext?lang=${lang}&variant=${v}&fmt=srv3` }), dubs = () => ['ar', 'en-US', 'pt-BR'].map((l) => asr(l, 'timing-optimized'));
+  const player = (id, name = 'Spanish (US) original') => ({ streamingData: { adaptiveFormats: [{ audioTrack: { id: 'ar.10', displayName: 'Arabic', isAutoDubbed: true } }, { audioTrack: { id: 'en-US.10', displayName: 'English (US)', audioIsDefault: true, isAutoDubbed: true } }, {}, { audioTrack: { id, displayName: name } }] } });
+  const pick = (tracks, original, wanted) => pickTrack(markDubs(tracks, original), null, wanted, original)?.id;
+  assert.equal(originalLang(player('es-US.4')), 'es'); assert.equal(originalLang(player('iw.4')), 'he'); assert.equal(originalLang({}), null);
+  assert.equal(originalLang({ captions: { playerCaptionsTracklistRenderer: { audioTracks: [{ audioTrackId: 'ar.10' }, { audioTrackId: 'es-US.4' }] } } }), 'es');
+  assert.equal(pick([...dubs(), asr('es', 'unified')], 'es'), 'es:asr');                 // YouTube says which voice is real
+  assert.equal(pick([...dubs(), asr('es', 'gemini')], null), 'es:asr');                  // it does not, but the dubs are marked
+  assert.equal(pick([...dubs(), asr('iw', 'unified')], 'he'), 'iw:asr');
+  assert.equal(pick([...dubs(), { id: 'es', lang: 'es-ES', kind: 'manual' }, asr('es', 'unified')], 'es'), 'es');
+  assert.equal(pick([...dubs(), { id: 'fr', lang: 'fr', kind: 'manual' }], 'es'), 'fr'); // a translation by the author before a dub
+  assert.equal(pick(dubs(), 'es'), 'en-US:asr');
+  assert.equal(pick([asr('ja', 'timing-optimized'), { id: 'en', lang: 'en', kind: 'manual' }], null), 'ja:asr');
+  assert.equal(pick([...dubs(), asr('es', 'unified')], 'es', 'pt-BR:asr:7'), 'pt-BR:asr'); // someone can still choose a dub
 });
 test('transcripts', () => {
   const { cues, timed } = parseText(TEXT);
@@ -124,6 +139,8 @@ test('project: studies each video once, combines them, credits the right video, 
   await until(forge, () => p.videos.at(-1).status === 'ready'); assert.deepEqual(asked, ['study']); assert.ok(forge.brief(p).project.dirty); assert.equal(p.status, 'done');
   forge.combine(p.id); await until(forge, () => p.version === 2 && p.status === 'done'); assert.ok(!forge.brief(p).project.dirty);
   await assert.rejects(forge.addVideos(p.id, { urls: [U('ddddddddddD')] }), /already/);
+  const again = p.videos[0]; forge.retryVideo(p.id, again.key); await until(forge, () => again.status === 'ready'); assert.ok(forge.brief(p).project.dirty); assert.ok(p.built.includes(again.key)); // read again: the skill waits for an update
+  forge.combine(p.id); await until(forge, () => p.version === 3 && p.status === 'done'); assert.ok(!forge.brief(p).project.dirty);
   // Editing keeps each step's video.
   assert.equal(forge.editWorkflow(p.id, { steps: p.workflow.steps, map: true }).workflow.steps[0].v, b.key);
   forge.removeVideo(p.id, a.key); assert.ok(forge.brief(p).project.dirty);

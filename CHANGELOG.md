@@ -2,6 +2,14 @@
 
 All notable changes to SkillTube. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.1] - 2026-12-30
+
+### Fixed
+- Videos that YouTube dubs automatically were read from the first dub in alphabetical order, usually Arabic. SkillTube now finds the original voice and reads its captions. Skills made from a dub can be corrected with **Make it again** in the skill's menu. In a project, use **Read it again** on the video and then **Update skill**.
+
+### Changed
+- The captions list shows the original language first and says which ones are dubs.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added
@@ -23,4 +31,5 @@ All notable changes to SkillTube. The format follows [Keep a Changelog](https://
 ### Added
 - First version, not published: skills from YouTube, Instagram, transcripts and local files, the editable map, reviewer, five output files, questions with citations, MCP server and local API.
 
+[1.1.1]: https://github.com/codegoated/skilltube/releases/tag/v1.1.1
 [1.1.0]: https://github.com/codegoated/skilltube/releases/tag/v1.1.0

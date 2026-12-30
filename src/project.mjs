@@ -14,7 +14,7 @@ const PENDING = ['queued', 'reading', 'studying'];
 const newKey = () => `v${randomBytes(3).toString('hex')}`;
 
 export const isBusy = (f) => ['queued', 'running'].includes(f.status) || !!f.videos?.some((v) => PENDING.includes(v.status));
-export const isDirty = (f) => { const ready = f.videos.filter((v) => v.status === 'ready').map((v) => v.key); return !!f.workflow && (ready.length !== (f.built || []).length || ready.some((k) => !f.built.includes(k))); };
+export const isDirty = (f) => { const ready = f.videos.filter((v) => v.status === 'ready').map((v) => v.key); return !!f.workflow && (ready.length !== (f.built || []).length || ready.some((k) => !f.built.includes(k)) || f.videos.some((v) => v.stale)); };
 
 /** Numbers instead of ids, times as text: the shape the AI writes and reads. */
 export function plain(wf, keys) {
@@ -120,7 +120,7 @@ export const Projects = (Base) => class extends Base {
   }
   retryVideo(id, key) {
     const f = this.project(id), v = f.videos.find((x) => x.key === key); if (!v || PENDING.includes(v.status)) return f;
-    Object.assign(v, { status: 'queued', error: null }); this.store.save(f); this.touch(f); this.studies.push([id, key]); this.studyPump(); return f;
+    Object.assign(v, { status: 'queued', error: null, reused: false, stale: (f.built || []).includes(key) }); this.store.save(f); this.touch(f); this.studies.push([id, key]); this.studyPump(); return f;
   }
   stopStudies(id) { this.studies = this.studies.filter(([a]) => a !== id); for (const [k, c] of this.studying) if (k.startsWith(`${id}/`)) c.abort(); }
 
@@ -197,6 +197,7 @@ export const Projects = (Base) => class extends Base {
     }
     stage('write');
     const first = !f.workflow;
+    for (const { v } of ready) delete v.stale;
     Object.assign(f, { workflow: wf, review, layout: null, edited: [], built: ready.map((x) => x.v.key), updatedAt: Date.now(), version: first ? 1 : (f.version || 1) + 1 });
     f.files = renderAll(f, m.cues); f.stages.write.end = Date.now();
   }

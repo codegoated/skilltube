@@ -56,7 +56,7 @@ export async function serve(forge, { port = 47820, hooks = {}, stdio = null, upd
       return publicSettings();
     }],
     ['GET', /^\/api\/models\/(\w+)$/, async ([k]) => { if (!PROVIDERS[k]) throw new AppError('not_found', 'Not found', 404); return { models: await listModels(k, store.settings.providers[k]) }; }],
-    ['GET', /^\/api\/preview$/, async (_, req, url) => { const { description, tracks, ...p } = await forge.preview(url.searchParams.get('url')); return { ...p, track: p.track && { id: p.track.id, kind: p.track.kind }, tracks: tracks.map(({ id, lang, kind, label }) => ({ id, lang, kind, label })) }; }],
+    ['GET', /^\/api\/preview$/, async (_, req, url) => { const { description, tracks, ...p } = await forge.preview(url.searchParams.get('url')); return { ...p, track: p.track && { id: p.track.id, kind: p.track.kind }, tracks: tracks.map(({ id, lang, kind, label, dub }) => ({ id, lang, kind, label, dub: !!dub })).sort((a, b) => a.dub - b.dub || (b.id === p.track?.id) - (a.id === p.track?.id)) }; }],
     ['GET', /^\/api\/search$/, async (_, req, url) => ({ videos: await forge.yt.search(url.searchParams.get('q') || '', { limit: 16 }) })],
     ['GET', /^\/api\/transcript$/, async (_, req, url) => { const t = await forge.transcript(url.searchParams.get('url')); return { title: t.source.title, cues: t.cues, markdown: transcriptMd({ source: t.source, lang: t.source.lang }, t.cues) }; }],
     ['GET', /^\/api\/forges$/, () => ({ forges: store.list().map((f) => forge.brief(f)) })],
