@@ -1,0 +1,39 @@
+{
+  "name": "skilltube",
+  "productName": "SkillTube",
+  "version": "1.1.0",
+  "description": "Turn tutorial videos into skills your AI agents can follow.",
+  "author": "Codegoated (https://github.com/codegoated)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "test:attack": "node test/attack.mjs claude codex"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.3"
+  },
+  "keywords": [
+    "agent-skills",
+    "claude",
+    "codex",
+    "mcp",
+    "youtube",
+    "ai-agents",
+    "sop",
+    "electron"
+  ],
+  "homepage": "https://github.com/codegoated/skilltube#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codegoated/skilltube.git"
+  },
+  "bugs": "https://github.com/codegoated/skilltube/issues",
+  "engines": {
+    "node": ">=22"
+  }
+}

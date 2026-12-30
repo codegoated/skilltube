@@ -1,0 +1,22 @@
+name: Something does not work
+description: Report a problem so it can be fixed
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: What you did, what you expected and what you saw. Paste the exact message if there was one. }
+    validations: { required: true }
+  - type: input
+    id: link
+    attributes: { label: Video link, description: If it happens with a specific public video. }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "In About, press the version to copy it.", placeholder: SkillTube 1.1.0 (darwin arm64) }
+    validations: { required: true }
+  - type: input
+    id: macos
+    attributes: { label: macOS version }
+    validations: { required: true }
+  - type: dropdown
+    id: ai
+    attributes: { label: AI in Settings, options: [Claude plan, ChatGPT plan (Codex), Anthropic API, OpenAI API, Gemini API, Grok API, DeepSeek API, OpenRouter, Local model] }

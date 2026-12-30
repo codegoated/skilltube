@@ -1,0 +1,9 @@
+node_modules/
+build/
+dist/
+shots*/
+*.log
+.DS_Store
+.env*
+sw.tgz
+nohup.out
